@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isServerTimestamp(ts) {
+      return ts == request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUser(data) {
+      return data.username is string && data.username.size() >= 3 && data.username.size() <= 30
+        && data.bio is string && data.bio.size() <= 500
+        && (data.profilePic == null || (data.profilePic is string && data.profilePic.size() <= 1000))
+        && isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPost(data) {
+      return data.authorId == request.auth.uid
+        && data.authorUsername is string
+        && data.content is string && data.content.size() <= 2000
+        && (data.mediaUrl == null || (data.mediaUrl is string && data.mediaUrl.size() <= 1000))
+        && data.likesCount is number && data.likesCount >= 0
+        && data.commentsCount is number && data.commentsCount >= 0
+        && isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidComment(data) {
+      return data.authorId == request.auth.uid
+        && data.content is string && data.content.size() <= 1000
+        && isServerTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.senderId == request.auth.uid
+        && data.type in ['like', 'comment', 'follow']
+        && data.read == false
+        && isServerTimestamp(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+
+    // USERS
+    match /users/{userId} {
+      allow get: if true; // Public profiles
+      allow list: if false; // No blanket user listing
+      allow create: if isOwner(userId) && isValidUser(incoming()) && isServerTimestamp(incoming().createdAt);
+      allow update: if isOwner(userId) && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt;
+
+      // Private data (PII)
+      match /private/settings {
+        allow get: if isOwner(userId);
+        allow write: if isOwner(userId);
+      }
+    }
+
+    // POSTS
+    match /posts/{postId} {
+      allow get: if true; // Public feed
+      allow list: if true; 
+      
+      allow create: if isSignedIn() && isValidId(postId) && isValidPost(incoming()) && isServerTimestamp(incoming().createdAt);
+      
+      allow update: if isSignedIn() && (
+        // Action: Edit Content (Owner only)
+        (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'mediaUrl', 'updatedAt'])) ||
+        // Action: Update counts (Social actions)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'updatedAt']))
+      ) && isValidPost(incoming());
+      
+      allow delete: if isOwner(existing().authorId);
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(commentId) && isValidComment(incoming());
+        allow delete: if isOwner(existing().authorId);
+      }
+
+      // Likes subcollection
+      match /likes/{userId} {
+        allow get: if isSignedIn();
+        allow create: if isOwner(userId) && isServerTimestamp(incoming().createdAt);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // NOTIFICATIONS
+    match /users/{userId}/notifications/{notificationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId);
+      allow create: if isSignedIn() && isValidNotification(incoming());
+      allow update: if isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(userId);
+    }
+
+    // FOLLOWS
+    match /users/{userId}/following/{followingId} {
+      allow list: if isSignedIn();
+      allow get: if isSignedIn();
+      allow create: if isOwner(userId) && followingId != userId && isServerTimestamp(incoming().createdAt);
+      allow delete: if isOwner(userId);
+    }
+    
+    match /users/{userId}/followers/{followerId} {
+      allow list: if isSignedIn();
+      allow get: if isSignedIn();
+      allow create: if isOwner(followerId) && followerId != userId && isServerTimestamp(incoming().createdAt);
+      allow delete: if isOwner(followerId);
+    }
+  }
+}

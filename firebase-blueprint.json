@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Public profile information for a user.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "description": "Unique display name" },
+        "bio": { "type": "string", "description": "User's short bio" },
+        "profilePic": { "type": "string", "description": "URL to profile picture" },
+        "email": { "type": "string", "description": "User's email (private)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "email", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Social Post",
+      "description": "A user-generated post with content and optional media.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "ID of the user who created the post" },
+        "authorUsername": { "type": "string", "description": "Username of the author (denormalized for performance)" },
+        "authorPhotoURL": { "type": "string", "description": "Photo URL of the author (denormalized)" },
+        "content": { "type": "string", "description": "Post text content" },
+        "mediaUrl": { "type": "string", "description": "URL to attached image/video" },
+        "likesCount": { "type": "number", "description": "Total number of likes" },
+        "commentsCount": { "type": "number", "description": "Total number of comments" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "content", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Post Comment",
+      "description": "A comment on a post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorPhotoURL": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "content", "createdAt"]
+    },
+    "Notification": {
+      "title": "User Notification",
+      "description": "System or social notification for the user.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["like", "comment", "follow"] },
+        "senderId": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "senderPhotoURL": { "type": "string" },
+        "postId": { "type": "string", "description": "ID of the related post (optional)" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "senderId", "read", "createdAt"]
+    },
+    "Follow": {
+      "title": "Social Follow",
+      "description": "A follow relationship between two users.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followingId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "followingId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents."
+    },
+    "/posts/{postId}": {
+      "schema": "Post",
+      "description": "Social media posts."
+    },
+    "/posts/{postId}/likes/{userId}": {
+      "schema": { "type": "object", "properties": { "createdAt": { "type": "string", "format": "date-time" } } },
+      "description": "Likes on a post."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Comments on a post."
+    },
+    "/users/{userId}/followers/{followerId}": {
+      "schema": { "type": "object", "properties": { "createdAt": { "type": "string", "format": "date-time" } } },
+      "description": "Users following this user."
+    },
+    "/users/{userId}/following/{followingId}": {
+      "schema": { "type": "object", "properties": { "createdAt": { "type": "string", "format": "date-time" } } },
+      "description": "Users this user is following."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Private notifications for a user."
+    }
+  }
+}

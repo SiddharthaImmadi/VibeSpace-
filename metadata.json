@@ -1,0 +1,14 @@
+{
+  "name": "VibeSpace",
+  "description": "A high-performance social media platform with real-time notifications, media sharing, and collaborative feeds.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "Full-stack social architecture",
+    "Real-time event synchronization",
+    "Secure media uploads",
+    "REST & WebSocket communication"
+  ]
+}
